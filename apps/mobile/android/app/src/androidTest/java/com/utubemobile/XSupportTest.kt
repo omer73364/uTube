@@ -38,13 +38,16 @@ class XSupportTest {
   @Test fun nativePoliciesRestrictXMetadataMediaAndThumbnails() {
     assertEquals("video.twimg.com", TransferPolicy.mediaUrl(media).host)
     assertEquals("cdn.syndication.twimg.com", TransferPolicy.metadataUrl("https://cdn.syndication.twimg.com/tweet-result?id=$post").host)
+    assertEquals("api.fxtwitter.com", TransferPolicy.metadataUrl("https://api.fxtwitter.com/status/$post").host)
     assertTrue(TransferPolicy.validThumbnail(thumbnail))
     for (url in listOf("https://video.twimg.com.evil.test/test.mp4", "http://video.twimg.com/test.mp4",
       "https://video.twimg.com/test.m3u8", "https://user@video.twimg.com/test.mp4", "https://video.twimg.com:444/test.mp4")) {
       assertTrue(runCatching { TransferPolicy.mediaUrl(url) }.isFailure)
     }
     for (url in listOf("https://cdn.syndication.twimg.com/other", "https://cdn.syndication.twimg.com.evil.test/tweet-result",
-      "http://cdn.syndication.twimg.com/tweet-result", "https://x.com/tweet-result")) {
+      "http://cdn.syndication.twimg.com/tweet-result", "https://x.com/tweet-result",
+      "http://api.fxtwitter.com/status/$post", "https://api.fxtwitter.com.evil.test/status/$post",
+      "https://api.fxtwitter.com/user/status/$post", "https://api.fxtwitter.com/status/abc")) {
       assertTrue(runCatching { TransferPolicy.metadataUrl(url) }.isFailure)
     }
     assertFalse(TransferPolicy.validThumbnail("https://pbs.twimg.com.evil.test/test.jpg"))

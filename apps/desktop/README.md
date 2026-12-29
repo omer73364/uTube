@@ -114,7 +114,8 @@ Native MP4 downloads include audio and do not need FFmpeg. MP3 extraction uses
 FFmpeg, with the same queue, progress, cancel, retry, history, and file actions as
 YouTube. Portrait resolutions use the shorter edge, such as 720p for 720×900.
 
-This supports public native MP4 videos exposed by X's embedded-post endpoint.
+This supports public native MP4 videos. Posts are looked up through X's embedded-post
+endpoint, or through FxTwitter (`api.fxtwitter.com`) when X refuses; media always comes from X.
 Private, deleted, restricted, or sign-in-only posts, photos, GIFs, live broadcasts,
 and externally hosted videos are not supported. No account or cookies are read.
 X may rate-limit requests or change this endpoint; errors remain retryable from

@@ -6,6 +6,12 @@ import { safeMediaThumbnail } from './media-source.js';
 
 export const xUnavailable = () => new Error('This X post is unavailable or requires sign-in. Only public video posts are supported.');
 
+export const xLookupFailed = () => new Error('The X post lookup is not available right now. Please try again later.');
+const xRateLimited = () => Object.assign(new Error('X is limiting requests. Please try again later.'), { info: { response: { status: 429 } } });
+
+export const MAX_X_POST_BYTES = 2 * 1024 * 1024;
+export const xPostTooLarge = () => new Error('X returned too much post data. Please try another post.');
+
 export function xPostURL(postId) {
   if (!/^[1-9]\d{14,19}$/.test(postId)) throw new Error('Invalid X video.');
   const url = new URL('https://cdn.syndication.twimg.com/tweet-result');
@@ -15,6 +21,18 @@ export function xPostURL(postId) {
   url.searchParams.set('token', (Number(postId) / 1e15 * Math.PI).toString(36).replace(/(0+|\.)/g, ''));
   return url.href;
 }
+
+/** FxTwitter's public API, used only when X refuses the embedded-post lookup. */
+export function xFallbackURL(postId) {
+  if (!/^[1-9]\d{14,19}$/.test(postId)) throw new Error('Invalid X video.');
+  return `https://api.fxtwitter.com/status/${postId}`;
+}
+
+/** X's endpoint expects a crawler; FxTwitter only needs to know that JSON is wanted. */
+export const xLookupHeaders = (url) => ({
+  Accept: 'application/json',
+  ...(new URL(url).hostname === 'cdn.syndication.twimg.com' ? { 'User-Agent': 'Googlebot' } : {}),
+});
 
 export function xMediaURL(value) {
   try {
@@ -29,6 +47,56 @@ export function xPostData(postId, data) {
   const media = (Array.isArray(data.mediaDetails) ? data.mediaDetails : []).filter(item => item?.type === 'video' && Array.isArray(item.video_info?.variants)).slice(0, 4);
   if (!media.length) throw new Error('This X post has no downloadable public video. Photos, live broadcasts, and external links are not supported.');
   return { data, media };
+}
+
+/** Converts an FxTwitter reply to X's shape so both lookups share one parser and its media checks. */
+export function xFallbackData(postId, reply) {
+  const post = reply?.tweet;
+  const media = Array.isArray(post?.media?.all) ? post.media.all : [];
+  return xPostData(postId, {
+    id_str: post?.id, text: post?.text, user: { name: post?.author?.name, screen_name: post?.author?.screen_name },
+    mediaDetails: media.filter(item => item?.type === 'video').map(item => ({
+      type: 'video', media_url_https: item.thumbnail_url,
+      video_info: {
+        duration_millis: Number(item.duration) * 1000 || 0,
+        variants: (Array.isArray(item.formats) ? item.formats : [])
+          .filter(format => format?.container === 'mp4' && (!format.codec || format.codec === 'h264'))
+          .map(format => ({ url: format.url, content_type: 'video/mp4', bitrate: format.bitrate })),
+      },
+    })),
+  });
+}
+
+async function readPost(response) {
+  const text = await response.text();
+  if (text.length > MAX_X_POST_BYTES) throw xPostTooLarge();
+  try { return JSON.parse(text); } catch { throw xUnavailable(); }
+}
+
+/** Looks a post up on X, then on FxTwitter if X refuses. A post X reports as missing is never sent to FxTwitter.
+ * @param {string} postId
+ * @param {(url: string) => Promise<{status: number, text(): Promise<string>}>} request
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<XPost>}
+ */
+export async function loadXPost(postId, request, signal) {
+  const response = await request(xPostURL(postId));
+  if (response.status === 200) return xPostData(postId, await readPost(response));
+  if (response.status === 404) throw xUnavailable();
+  const refused = () => response.status === 429 ? xRateLimited() : xLookupFailed();
+  let fallback, reply;
+  try {
+    signal?.throwIfAborted?.();
+    fallback = await request(xFallbackURL(postId));
+    if (fallback.status === 200) reply = await readPost(fallback);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw refused();
+  }
+  // FxTwitter uses 401 for protected posts and 404 for missing ones.
+  if ([401, 404].includes(fallback.status)) throw xUnavailable();
+  if (!reply) throw refused();
+  return xFallbackData(postId, reply);
 }
 
 /** Node-free metadata shared by desktop, CLI, and React Native.

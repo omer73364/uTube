@@ -74,16 +74,21 @@ public enum Policy {
       URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "v" && matches($0.value ?? "", "^[1-9][0-9]{4,24}$") } == true
   }
   public static func sizeProbe(_ url: URL) -> Bool { cdn(url.host ?? "") && url.path.hasSuffix(".mp4") }
+  /// The two public X post lookups. Both are GET-only, size-limited and never redirected.
+  public static func xLookup(_ url: URL) -> Bool {
+    (url.host == "cdn.syndication.twimg.com" && url.path == "/tweet-result") ||
+      (url.host == "api.fxtwitter.com" && matches(url.path, "^/status/[1-9][0-9]{14,19}$"))
+  }
   public static func metadataLimit(_ url: URL?) -> Int {
     if url?.host == "omer73364.github.io" { return 262144 }
-    return url?.host == "cdn.syndication.twimg.com" ? 2_097_152 : 8_388_608
+    return url.map(xLookup) == true ? 2_097_152 : 8_388_608
   }
   public static func metadata(_ value: String, method: String, body: String?) throws -> URL {
     let url = try secure(value), host = url.host!
     guard ["GET", "POST", "HEAD"].contains(method), (body?.utf8.count ?? 0) <= 1_048_576 else { throw Failure("METADATA_REQUEST") }
     if url.absoluteString == "https://omer73364.github.io/uTube/updates/manifest.json", method == "GET", body == nil { return url }
     if ["www.youtube.com", "youtube.com", "music.youtube.com", "www.youtube-nocookie.com", "youtubei.googleapis.com"].contains(host) { return url }
-    if host == "cdn.syndication.twimg.com", url.path == "/tweet-result", method == "GET", body == nil { return url }
+    if xLookup(url), method == "GET", body == nil { return url }
     if host == "www.instagram.com" {
       if url.path == "/api/graphql", method == "POST", body != nil { return url }
       if matches(url.path, "^/p/[A-Za-z0-9_-]{5,32}/$"), method == "GET", body == nil { return url }

@@ -5,6 +5,7 @@ import { createYouTubeService } from "./youtube";
 import { createFacebookService } from './facebook';
 import { createInstagramService } from './instagram';
 import { createXService } from './x';
+import { xLookupHeaders } from '../../../packages/core/x-metadata.js';
 import { createMediaService } from './media';
 import { nativeFetch } from './requests';
 import type { DownloadRequest } from "./native";
@@ -12,7 +13,7 @@ import type { DownloadRequest } from "./native";
 const transport = nativeFetch((...args) => downloads.http(...args), id => downloads.cancelHttp(id));
 const services = createMediaService(
   createYouTubeService(script => downloads.evaluate(script)),
-  createXService((url, signal) => transport(url, { signal, headers: { 'User-Agent': 'Googlebot', Accept: 'application/json' } })),
+  createXService((url, signal) => transport(url, { signal, headers: xLookupHeaders(url) })),
   createInstagramService((url, options) => transport(url, options)),
   createFacebookService((url, options) => transport(url, options)),
 );

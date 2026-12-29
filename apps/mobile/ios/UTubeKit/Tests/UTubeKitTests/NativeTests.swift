@@ -38,6 +38,17 @@ final class NativeTests: XCTestCase {
     XCTAssertThrowsError(try Policy.metadata("https://scontent.fbcdn.net/a.mp4", method: "GET", body: nil))
     XCTAssertNoThrow(try Policy.metadata("https://scontent.fbcdn.net/a.mp4", method: "HEAD", body: nil))
   }
+  func testXLookupsAreExactGetEndpoints() {
+    let post = "1577855540407197696"
+    for good in ["https://cdn.syndication.twimg.com/tweet-result?id=\(post)", "https://api.fxtwitter.com/status/\(post)"] {
+      XCTAssertNoThrow(try Policy.metadata(good, method: "GET", body: nil))
+      XCTAssertThrowsError(try Policy.metadata(good, method: "POST", body: "{}"))
+      XCTAssertEqual(Policy.metadataLimit(URL(string: good)), 2_097_152)
+    }
+    for bad in ["http://api.fxtwitter.com/status/\(post)", "https://api.fxtwitter.com.evil.test/status/\(post)", "https://api.fxtwitter.com/user/status/\(post)", "https://api.fxtwitter.com/status/abc"] {
+      XCTAssertThrowsError(try Policy.metadata(bad, method: "GET", body: nil))
+    }
+  }
   func testSafeNames() {
     XCTAssertEqual(Policy.safeName("../a/b"), "_a_b")
     XCTAssertLessThanOrEqual(Policy.safeName(String(repeating: "🎬", count: 100)).utf8.count, 150)

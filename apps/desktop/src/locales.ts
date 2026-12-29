@@ -77,6 +77,8 @@ export const en = {
   xNoStreams:
     "This X video has no downloadable MP4 streams. Try another public video post.",
   xMissingVideo: "The selected video is not available in this X post.",
+  xLookupFailed:
+    "The X post lookup is not available right now. Please try again later.",
   xRateLimited: "X is limiting requests. Please try again later.",
   playlistPreview: "Playlist · {count} videos",
   noPlaylist: "This playlist has no accessible videos.",
@@ -274,6 +276,7 @@ const ar: Record<keyof typeof en, string> = {
   xNoStreams:
     "لا تتوفر لهذا الفيديو ملفات MP4 قابلة للتنزيل. جرّب منشور فيديو عام آخر.",
   xMissingVideo: "الفيديو المحدد غير متاح في هذا المنشور.",
+  xLookupFailed: "تعذّر البحث عن منشور X الآن. حاول مجددًا لاحقًا.",
   xRateLimited: "يفرض X حدًا على الطلبات. حاول مجددًا لاحقًا.",
   playlistPreview: "قائمة تشغيل · {count} فيديو",
   noPlaylist: "لا تحتوي قائمة التشغيل على فيديوهات متاحة.",
