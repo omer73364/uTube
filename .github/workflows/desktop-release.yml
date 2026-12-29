@@ -32,8 +32,22 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fakeroot dpkg libfuse2 xvfb
       - name: Install macOS media tools
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: brew install ffmpeg
+      # Homebrew has no Intel package for FFmpeg; compiling it exceeds the job limit.
+      - name: Install Intel macOS media tools
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        run: |
+          mkdir -p "$RUNNER_TEMP/media" && cd "$RUNNER_TEMP/media"
+          for tool in ffmpeg ffprobe; do
+            curl -fsSLO "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/$tool-darwin-x64.gz"
+          done
+          shasum -a 256 -c <<'EOF'
+          929b375c1182d956c51f7ac25e0b2b0411fb01f6f407aa15c9758efeb4242106  ffmpeg-darwin-x64.gz
+          d4da574d6e2e197bd259b47d69cf262df9e312af24ad960444f6d806d3d4c186  ffprobe-darwin-x64.gz
+          EOF
+          for tool in ffmpeg ffprobe; do gunzip -c "$tool-darwin-x64.gz" > "$tool"; chmod +x "$tool"; done
+          echo "$PWD" >> "$GITHUB_PATH"
       - name: Install Windows media tools
         if: runner.os == 'Windows'
         run: choco install ffmpeg --no-progress -y
