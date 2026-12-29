@@ -128,7 +128,13 @@ class DownloadService : Service() {
       } else if (job.optString("status") == "cancelled" && playlist.isEmpty()) {
         if (arabic) "أُلغي التنزيل" else "Download cancelled"
       } else {
-        if (arabic) "انتهى التنزيل مع وجود ملفات لم تُنزّل" else "Some downloads did not finish"
+        FailureText.heading(
+          job.optString("status"),
+          job.optString("error"),
+          playlist.isNotEmpty(),
+          playlist.any { it.optString("status") == "saved" },
+          arabic,
+        )
       }
     val title = if (playlist.isEmpty()) job.getString("title") else job.getString("playlistTitle")
     val text = if (playlist.isEmpty()) heading else playlistSummary(playlist, arabic)
@@ -171,6 +177,7 @@ class DownloadService : Service() {
           "Preparing downloads" to "جارٍ تجهيز التنزيلات",
           "Preparing download" to "جارٍ تجهيز التنزيل",
           "Downloading" to "جارٍ التنزيل",
+          "Waiting for connection" to "في انتظار عودة الاتصال",
           "Converting audio" to "جارٍ تحويل الصوت",
           "Finishing video" to "جارٍ تجهيز الفيديو",
           "Saving file" to "جارٍ حفظ الملف",
@@ -280,27 +287,64 @@ class DownloadService : Service() {
         it.put("status", "preparing")
       }
       notification(job.getString("title"), "Preparing download")
-      val plan = PreparationService.prepare(this, job)
-      check(
-        plan.getString("videoId") == job.getString("videoId") &&
-          plan.getString("mode") == job.getString("mode") &&
-          plan.getString("requestedQuality") == job.getString("requestedQuality")
-      ) {
-        "INVALID_PLAN"
-      }
-      if (isCancelled()) throw InterruptedException("CANCELLED")
-      val candidates = plan.getJSONArray("candidates")
+      fun prepare() =
+        PreparationService.prepare(this, job).also { plan ->
+          check(
+            plan.getString("videoId") == job.getString("videoId") &&
+              plan.getString("mode") == job.getString("mode") &&
+              plan.getString("requestedQuality") == job.getString("requestedQuality")
+          ) {
+            "INVALID_PLAN"
+          }
+        }
+      fun candidates(source: JSONObject) =
+        source.getJSONArray("candidates").let { all -> (0 until all.length()).map { all.getJSONObject(it) } }
+      val pending = ArrayDeque<JSONObject>()
+      var attempts = 0
+      var refusedQuality: String? = null
       var output: File? = null
       var quality = ""
       var lastError: Exception? = null
+      // Starts over with new links, as a manual retry would. Links that were not tried
+      // yet are kept if no new ones can be found.
+      fun renew() {
+        while (attempts < Recovery.ATTEMPTS) {
+          attempts++
+          if (attempts > 1) Recovery.pause(Recovery.restartDelay(attempts), ::isCancelled)
+          try {
+            val fresh = candidates(prepare())
+            pending.clear()
+            pending.addAll(fresh)
+            refusedQuality = null
+            android.util.Log.w("uTubeDownload", "Attempt $attempts: ${fresh.size} formats, ${fresh.first().getString("quality")} first")
+            return
+          } catch (e: Exception) {
+            if (isCancelled() || e is InterruptedException) throw InterruptedException("CANCELLED")
+            android.util.Log.w("uTubeDownload", "Attempt $attempts: no links: ${(e.cause ?: e).message}")
+            lastError = e
+            if (Recovery.lost(e) || !Recovery.restartable(e)) {
+              if (pending.isEmpty()) throw e
+              attempts = Recovery.ATTEMPTS
+            }
+          }
+        }
+      }
+      renew()
+      if (isCancelled()) throw InterruptedException("CANCELLED")
       var highWater = 0.0
+      var lastBytes = SystemClock.elapsedRealtime()
       var lastUpdate = 0L
       var lastNotification = 0L
       store.edit(id) { it.put("status", "running") }
       notification(job.getString("title"), "Downloading")
-      for (index in 0 until candidates.length()) {
+      while (true) {
         if (isCancelled()) throw InterruptedException("CANCELLED")
-        val candidate = candidates.getJSONObject(index)
+        // A refusal usually concerns one set of links, not the video. Ask for new links
+        // before settling for a lower quality.
+        val exhausted = pending.isEmpty() && lastError?.let(Recovery::restartable) == true
+        val refused = refusedQuality != null && pending.firstOrNull()?.getString("quality") != refusedQuality
+        if (attempts < Recovery.ATTEMPTS && (exhausted || refused)) renew()
+        val candidate = pending.removeFirstOrNull() ?: break
         try {
           temp.listFiles()?.forEach { it.delete() }
           val video = if (candidate.has("video")) File(temp, "video.media") else null
@@ -315,6 +359,7 @@ class DownloadService : Service() {
               ::isCancelled,
               { connection = it },
               { loaded, size ->
+                lastBytes = SystemClock.elapsedRealtime()
                 val denominator = if (total > 0) total else size
                 val fraction =
                   if (denominator > 0)
@@ -338,6 +383,13 @@ class DownloadService : Service() {
                     )
                   }
                 }
+              },
+              waiting = { offline ->
+                notification(
+                  job.getString("title"),
+                  if (offline) "Waiting for connection" else "Downloading",
+                  fraction = highWater.takeIf { it > 0 },
+                )
               },
             )
             completed += target.length()
@@ -375,6 +427,11 @@ class DownloadService : Service() {
             "uTubeDownload",
             "Format ${candidate.optJSONObject("video")?.optInt("itag")} / ${candidate.optJSONObject("audio")?.optInt("itag")}: ${safeError(e)}",
           )
+          // Every format uses the same connection, so trying the rest cannot help.
+          if (Recovery.lost(e)) throw e
+          if (Recovery.dropped(e) && SystemClock.elapsedRealtime() - lastBytes > Recovery.WINDOW_MS)
+            throw IllegalStateException(Recovery.LOST, e)
+          if (Recovery.refused(e)) refusedQuality = candidate.getString("quality")
           // Keep one job and its progress; candidate/client retries remain silent.
         }
       }
@@ -473,8 +530,10 @@ class DownloadService : Service() {
   }
 
   private fun safeError(error: Exception): String {
-    val message = error.cause?.message ?: error.message ?: "DOWNLOAD_FAILED"
+    // The outer message can carry the code while its cause holds the system's wording.
+    val message = listOfNotNull(error.message, error.cause?.message).joinToString(" ")
     return listOf(
+        Recovery.LOST,
         "HTTP_403",
         "HTTP_404",
         "HTTP_410",
