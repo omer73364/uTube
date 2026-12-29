@@ -57,7 +57,9 @@ public final class Transfer: NSObject, URLSessionDownloadDelegate, @unchecked Se
   public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
     do {
       try token.check()
-      guard let response = downloadTask.response as? HTTPURLResponse, [200, 206].contains(response.statusCode) else { throw Failure("TRANSFER_HTTP") }
+      guard let response = downloadTask.response as? HTTPURLResponse, [200, 206].contains(response.statusCode) else {
+        throw Failure("HTTP_\((downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0)")
+      }
       if response.statusCode == 206 {
         guard let range = response.value(forHTTPHeaderField: "Content-Range"),
               Policy.matches(range, "^bytes 0-[0-9]+/[0-9]+$") else { throw Failure("TRANSFER_RANGE") }

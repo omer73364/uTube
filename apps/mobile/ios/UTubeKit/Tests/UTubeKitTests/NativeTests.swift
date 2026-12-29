@@ -49,6 +49,24 @@ final class NativeTests: XCTestCase {
       XCTAssertThrowsError(try Policy.metadata(bad, method: "GET", body: nil))
     }
   }
+  func testDropsAreWaitedOutButRefusalsAreNot() async throws {
+    final class Counter: @unchecked Sendable { var calls = 0; var waits: [TimeInterval] = [] }
+    let count = Counter()
+    let value = try await Recovery.retrying(token: Cancellation(), sleep: { count.waits.append($0) }, lastProgress: { Date() }) { () throws -> Int in
+      count.calls += 1
+      if count.calls < 4 { throw URLError(.notConnectedToInternet) }
+      return 7
+    }
+    XCTAssertEqual(value, 7); XCTAssertEqual(count.waits, [0.5, 1, 2])
+    do {
+      _ = try await Recovery.retrying(token: Cancellation(), sleep: { _ in XCTFail("A refusal must not wait") }, lastProgress: { Date() }) { () throws -> Int in throw Failure("HTTP_403") }
+      XCTFail("Expected a refusal")
+    } catch { XCTAssertTrue(Recovery.isRefused(error)) }
+    do {
+      _ = try await Recovery.retrying(token: Cancellation(), sleep: { _ in }, lastProgress: { .distantPast }) { () throws -> Int in throw URLError(.networkConnectionLost) }
+      XCTFail("Expected the connection to be reported as lost")
+    } catch { XCTAssertTrue(Recovery.isLost(error)) }
+  }
   func testSafeNames() {
     XCTAssertEqual(Policy.safeName("../a/b"), "_a_b")
     XCTAssertLessThanOrEqual(Policy.safeName(String(repeating: "🎬", count: 100)).utf8.count, 150)
