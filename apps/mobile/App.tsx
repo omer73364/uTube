@@ -204,6 +204,7 @@ function Screen() {
     }
     if (detail.includes("requires sign-in")) return t.xUnavailable;
     if (/X post has no downloadable|X video has no downloadable|selected video is not available/.test(detail)) return t.xNoVideo;
+    if (detail.includes("X post lookup")) return t.xLookupFailed;
     if (/X is limiting/.test(detail)) return t.xRateLimited;
     if (detail.includes("MISSING_FILE")) return t.missingHelp;
     if (/No Activity|ActivityNotFound/.test(detail)) return t.openHelp;
