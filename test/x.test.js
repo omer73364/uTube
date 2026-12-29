@@ -62,7 +62,8 @@ test('multi-video posts use existing selection while /video/N selects only that 
 });
 
 test('X reports unavailable, empty, rate-limited, and unsafe media responses clearly', async () => {
-  for (const status of [401, 403, 404]) await assert.rejects(engine(async () => new Response('', { status })).inspect(`https://x.com/a/status/${postId}`), /requires sign-in/);
+  await assert.rejects(engine(async () => new Response('', { status: 404 })).inspect(`https://x.com/a/status/${postId}`), /requires sign-in/);
+  for (const status of [403, 500]) await assert.rejects(engine(async () => new Response('', { status })).inspect(`https://x.com/a/status/${postId}`), /lookup is not available/);
   await assert.rejects(engine(async () => new Response('', { status: 429 })).inspect(`https://x.com/a/status/${postId}`), /limiting requests/);
   await assert.rejects(engine(async () => json({})).inspect(`https://x.com/a/status/${postId}`), /unavailable/);
   await assert.rejects(engine(async () => json(post([]))).inspect(`https://x.com/a/status/${postId}`), /no downloadable public video/);
@@ -162,4 +163,64 @@ test('invalid X media responses fail without saving a file', async (t) => {
   const e = engine(async url => url.includes('tweet-result') ? json(post()) : new Response('<html>login</html>', { headers: { 'Content-Type': 'text/html' } }));
   await assert.rejects(e.download({ folder: root, item: { id: videoId }, quality: '720p' }), /invalid video stream/);
   assert.deepEqual(await fs.readdir(root), []);
+});
+
+const fxFormat = (width, height, bitrate, codec = 'h264') => ({ container: 'mp4', codec, bitrate, url: variant(width, height).url });
+const fxPost = (all) => ({ code: 200, message: 'OK', tweet: { id: postId, text: 'A public video https://t.co/abc', author: { name: 'uTube Studio', screen_name: 'studio' }, media: { all } } });
+const fxVideo = (formats) => ({ type: 'video', thumbnail_url: 'https://pbs.twimg.com/media/test.jpg', duration: 1, formats });
+
+test('X refusing the lookup falls back to FxTwitter and still downloads media from X', async (t) => {
+  for (const status of [401, 403, 429, 503]) {
+    const root = await folder(t);
+    const calls = [];
+    const e = engine(async (url, options) => {
+      const { hostname, pathname } = new URL(url);
+      calls.push(hostname);
+      if (hostname === 'cdn.syndication.twimg.com') return new Response('{"error":"Forbidden."}', { status });
+      if (hostname === 'api.fxtwitter.com') {
+        assert.equal(pathname, `/status/${postId}`);
+        assert.equal(options.redirect, 'error');
+        assert.deepEqual(options.headers, { Accept: 'application/json' });
+        return json(fxPost([{ type: 'photo' }, { type: 'gif', formats: [fxFormat(100, 100, 1)] }, fxVideo([
+          { container: 'm3u8', url: 'https://video.twimg.com/a.m3u8' }, fxFormat(640, 360, 1), fxFormat(1280, 720, 2), fxFormat(1920, 1080, 3, 'hevc'),
+        ])]));
+      }
+      return new Response('from x', { headers: { 'Content-Type': 'video/mp4' } });
+    });
+    const preview = await e.inspect(`https://x.com/a/status/${postId}`);
+    assert.equal(preview.id, videoId);
+    assert.equal(preview.title, 'uTube Studio — A public video');
+    assert.equal(preview.duration, 1);
+    assert.equal(preview.thumbnail, 'https://pbs.twimg.com/media/test.jpg');
+    assert.deepEqual(preview.qualities, ['360p', '720p']);
+    const saved = await e.download({ folder: root, item: { id: videoId }, quality: '720p' });
+    assert.equal(await fs.readFile(saved.path, 'utf8'), 'from x');
+    assert.equal(calls.at(-1), 'video.twimg.com');
+  }
+});
+
+test('FxTwitter is contacted only when X refuses, and its replies are not trusted', async () => {
+  const url = `https://x.com/a/status/${postId}`;
+  const hosts = [];
+  const record = (reply) => engine(async (u) => { hosts.push(new URL(u).hostname); return reply(); });
+  await record(() => json(post())).inspect(url);
+  await assert.rejects(record(() => new Response('', { status: 404 })).inspect(url), /requires sign-in/);
+  await assert.rejects(record(() => json({ __typename: 'TweetTombstone' })).inspect(url), /requires sign-in/);
+  assert.deepEqual([...new Set(hosts)], ['cdn.syndication.twimg.com']);
+
+  const refused = (reply) => engine(async (u) => u.includes('tweet-result') ? new Response('', { status: 403 }) : reply()).inspect(url);
+  for (const status of [401, 404]) await assert.rejects(refused(() => new Response('', { status })), /requires sign-in/);
+  for (const reply of [() => { throw new TypeError('fetch failed'); }, () => new Response('<html>'), () => new Response('x'.repeat(2 * 1024 * 1024 + 1))]) await assert.rejects(refused(reply), /lookup is not available/);
+  await assert.rejects(refused(() => json({ ...fxPost([]), tweet: { id: '1577855540407197697' } })), /requires sign-in/);
+  await assert.rejects(refused(() => json(fxPost([]))), /no downloadable public video/);
+  await assert.rejects(refused(() => json(fxPost([fxVideo([{ ...fxFormat(640, 360, 1), url: 'https://evil.test/640x360/video.mp4' }])]))), /no downloadable MP4/);
+});
+
+test('cancelling during the FxTwitter lookup reports a cancellation', async () => {
+  const controller = new AbortController();
+  const pending = engine((url, { signal }) => {
+    if (url.includes('tweet-result')) return Promise.resolve(new Response('', { status: 403 }));
+    return new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); controller.abort(); });
+  }).inspect(`https://x.com/a/status/${postId}`, { signal: controller.signal });
+  await assert.rejects(pending, { name: 'AbortError' });
 });

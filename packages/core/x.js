@@ -1,6 +1,6 @@
 import { isXVideoID } from './media-source.js';
 import { checkAbort } from './cancellation.js';
-import { xPostURL, xPostData, xVideoMetadata, xUnavailable } from './x-metadata.js';
+import { loadXPost, xLookupHeaders, xVideoMetadata, xUnavailable, xPostTooLarge, MAX_X_POST_BYTES } from './x-metadata.js';
 
 const httpError = (status) => {
   const error = new Error(status === 429 ? 'X is limiting requests. Please try again later.' : `X download rejected (HTTP ${status}). Please try again later.`);
@@ -10,14 +10,12 @@ const httpError = (status) => {
 
 /** Native public-post support: no account, cookies, or external downloader required. */
 export function createXClient({ fetch: fetcher = globalThis.fetch } = {}) {
-  async function getPost(postId, { signal } = {}) {
-    checkAbort(signal);
-    const response = await fetcher(xPostURL(postId), {
+  async function request(url, signal) {
+    const response = await fetcher(url, {
       signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(20000)]),
-      redirect: 'error', headers: { 'User-Agent': 'Googlebot', Accept: 'application/json' },
+      redirect: 'error', headers: xLookupHeaders(url),
     });
-    if ([401, 403, 404].includes(response.status)) { await response.body?.cancel(); throw xUnavailable(); }
-    if (!response.ok) { await response.body?.cancel(); throw httpError(response.status); }
+    if (response.status !== 200) { await response.body?.cancel(); return { status: response.status, text: async () => '' }; }
     const reader = response.body?.getReader();
     if (!reader) throw xUnavailable();
     const parts = [];
@@ -27,14 +25,16 @@ export function createXClient({ fetch: fetcher = globalThis.fetch } = {}) {
         const { value, done } = await reader.read();
         if (done) break;
         size += value.length;
-        if (size > 2 * 1024 * 1024) throw new Error('X returned too much post data. Please try another post.');
+        if (size > MAX_X_POST_BYTES) throw xPostTooLarge();
         parts.push(Buffer.from(value));
       }
     } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
-    let data;
-    try { data = JSON.parse(Buffer.concat(parts).toString('utf8')); }
-    catch { throw xUnavailable(); }
-    return xPostData(postId, data);
+    return { status: 200, text: async () => Buffer.concat(parts).toString('utf8') };
+  }
+
+  async function getPost(postId, { signal } = {}) {
+    checkAbort(signal);
+    return loadXPost(postId, url => request(url, signal), signal);
   }
 
   function videoInfo(postId, index, post, { signal } = {}) {
