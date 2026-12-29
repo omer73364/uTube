@@ -14,12 +14,20 @@ object RangedTransfer {
     connectionChanged: (HttpURLConnection?) -> Unit,
     progress: (Long, Long) -> Unit,
     open: (URI) -> HttpURLConnection = { it.toURL().openConnection() as HttpURLConnection },
+    waiting: (Boolean) -> Unit = {},
+    window: Long = Recovery.WINDOW_MS,
+    pause: (Long) -> Unit = { Recovery.pause(it, cancelled) },
   ) {
     val uri = TransferPolicy.mediaUrl(stream.getString("url"))
     var total = stream.optLong("size", 0L)
     var offset = 0L
     var chunk = 256 * 1024L
     var failures = 0
+    var drops = 0
+    var timeouts = 0
+    // Waiting time is counted from the last bytes received, so a long download can
+    // survive any number of short drops.
+    var received = System.nanoTime()
     target.outputStream().use { output ->
       while (total == 0L || offset < total) {
         if (cancelled()) throw InterruptedException("CANCELLED")
@@ -58,6 +66,9 @@ object RangedTransfer {
                 val n = input.read(bytes)
                 if (n < 0) break
                 output.write(bytes, 0, n)
+                if (drops > 0) waiting(false)
+                received = System.nanoTime()
+                drops = 0
                 copied += n
                 progress(copied, total)
               }
@@ -104,13 +115,31 @@ object RangedTransfer {
           if (cancelled()) throw InterruptedException("CANCELLED")
           output.write(bytes)
           offset += expected
+          if (drops > 0) waiting(false)
           failures = 0
+          drops = 0
+          timeouts = 0
+          received = System.nanoTime()
           progress(offset, total)
         } catch (error: Exception) {
           if (cancelled() || error is InterruptedException) throw InterruptedException("CANCELLED")
-          // An un-ranged response may already have written bytes; restart via another candidate.
-          if (streamedResponse || failures++ >= 4) throw error
-          chunk = maxOf(65536, chunk / 2)
+          if (Recovery.dropped(error)) {
+            if (Recovery.timedOut(error) && ++timeouts >= 5) throw error
+            if (streamedResponse) {
+              // An un-ranged response cannot be continued, only started again.
+              if (++failures >= 5) throw error
+              output.channel.truncate(0)
+              total = stream.optLong("size", 0L)
+            }
+            if ((System.nanoTime() - received) / 1_000_000 >= window)
+              throw IllegalStateException(Recovery.LOST, error)
+            waiting(true)
+            connection.disconnect()
+            pause(Recovery.delay(drops++))
+          } else if (streamedResponse || failures++ >= 4) throw error
+          else if (status == 429 || status >= 500) pause(Recovery.delay(failures - 1))
+          // Smaller ranges help with a refusal, but would only slow down the rest after a drop.
+          if (error !is java.io.IOException) chunk = maxOf(65536, chunk / 2)
         } finally {
           connectionChanged(null)
           connection.disconnect()
