@@ -1,6 +1,6 @@
 import { buildSizeEstimates } from '../../../packages/core/file-size.js';
 import { parseMediaURL, isXVideoID } from '../../../packages/core/media-source.js';
-import { xPostURL, xPostData, xVideoMetadata, xUnavailable } from '../../../packages/core/x-metadata.js';
+import { loadXPost, xVideoMetadata } from '../../../packages/core/x-metadata.js';
 import { bounded } from './requests.ts';
 import type { Preview, PlaylistPreview, MediaMode, DownloadPlan } from './domain.ts';
 
@@ -18,16 +18,9 @@ export function createXService(request: Request) {
     if (signal?.aborted) abort();
     try {
       return await bounded(Promise.race([aborted, (async () => {
-        const response = await request(xPostURL(postId), controller.signal);
+        const found = await loadXPost(postId, url => request(url, controller.signal), controller.signal);
         if (signal?.aborted) throw new Error('CANCELLED');
-        if ([401, 403, 404].includes(response.status)) throw xUnavailable();
-        if (response.status === 429) throw new Error('X is limiting requests. Please try again later.');
-        if (response.status !== 200) throw new Error(`X download rejected (HTTP ${response.status}). Please try again later.`);
-        const text = await response.text();
-        if (text.length > 2 * 1024 * 1024) throw new Error('X returned too much post data. Please try another post.');
-        let data;
-        try { data = JSON.parse(text); } catch { throw xUnavailable(); }
-        return xPostData(postId, data);
+        return found;
       })()]), 25000, () => controller.abort());
     } finally {
       signal?.removeEventListener('abort', abort);

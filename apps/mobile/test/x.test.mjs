@@ -78,7 +78,8 @@ test('native X plans exhaust same-quality encodings before lower qualities and r
 });
 
 test('mobile rejects unavailable, malformed, oversized, and unsafe X metadata', async () => {
-  for (const status of [401, 403, 404]) await assert.rejects(createXService(async () => ({ status })).inspect(url), /requires sign-in/);
+  await assert.rejects(createXService(async () => ({ status: 404 })).inspect(url), /requires sign-in/);
+  for (const status of [403, 500]) await assert.rejects(createXService(async () => ({ status })).inspect(url), /lookup is not available/);
   await assert.rejects(createXService(async () => ({ status: 429 })).inspect(url), /limiting requests/);
   for (const data of [{}, post([]), post([media([null, { ...variant(640, 360), url: 'https://evil.test/video.mp4' }])])]) await assert.rejects(createXService(async () => response(data)).inspect(url));
   await assert.rejects(createXService(async () => ({ status: 200, text: async () => '{' })).inspect(url), /unavailable/);
@@ -107,4 +108,24 @@ test('mobile X previews carry bitrate size estimates for single videos and selec
   const single = await service.inspect(`${url}/video/2`);
   assert.equal(single.sizeEstimates.video['360p'], 50000);
   assert.equal(single.sizeEstimates.mp3, 24000);
+});
+
+test('mobile falls back to FxTwitter when X refuses, for previews and background downloads', async () => {
+  const hosts = [];
+  const service = createXService(async requestURL => {
+    const { hostname } = new URL(requestURL);
+    hosts.push(hostname);
+    if (hostname === 'cdn.syndication.twimg.com') return { status: 403, text: async () => '{"error":"Forbidden."}' };
+    return response({ code: 200, tweet: { id: postId, text: 'A public video', author: { name: 'Studio' }, media: { all: [
+      { type: 'video', duration: 1, thumbnail_url: 'https://pbs.twimg.com/media/test.jpg', formats: [
+        { container: 'mp4', codec: 'h264', bitrate: 2, url: variant(1280, 720).url }, { container: 'mp4', codec: 'h264', bitrate: 1, url: variant(640, 360).url }] },
+    ] } } });
+  });
+  const preview = await service.inspect(url);
+  assert.equal(preview.id, id);
+  assert.deepEqual(preview.qualities, ['720p', '360p']);
+  assert.equal(preview.thumbnail, 'https://pbs.twimg.com/media/test.jpg');
+  const plan = await service.resolve(id, '720p', 'video');
+  assert.equal(new URL(plan.candidates[0].video.url).hostname, 'video.twimg.com');
+  assert.deepEqual(hosts, ['cdn.syndication.twimg.com', 'api.fxtwitter.com', 'cdn.syndication.twimg.com', 'api.fxtwitter.com']);
 });
