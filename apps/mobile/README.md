@@ -249,7 +249,8 @@ lower qualities; **Best available** tries candidates from highest to lowest.
 MP3 extraction uses the bundled FFmpeg libraries.
 
 Metadata is requested through the existing cancellable native HTTP bridge.
-Only X's embedded-post endpoint is added to the metadata allowlist; media is
+Only X's embedded-post endpoint and FxTwitter's post lookup (`api.fxtwitter.com`, used
+when X refuses) are added to the metadata allowlist; media is
 restricted to HTTPS MP4 files on `video.twimg.com`, with native HTTP byte ranges.
 The metadata/format parser is shared with desktop and CLI and has no Node.js
 runtime dependencies.
