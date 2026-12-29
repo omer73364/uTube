@@ -2,9 +2,10 @@ import { buildSizeEstimates } from './file-size.js';
 import { checkAbort, withAbort, abortError } from "./cancellation.js";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { spawn } from "node:child_process";
 import { qualityValue, videoFormats, selectFormat, selectAudioFormat, matchingVideoFormats, lowerVideoFormats } from "./formats.js";
-import { saveStream, downloadFormat, streamStatus, retryableStreamError } from "./streams.js";
+import { saveStream, downloadFormat, streamStatus, retryableStreamError, connectionRetry, CONNECTION_WAIT } from "./streams.js";
 import { specialRemover, availavleQualities } from "./urls.js";
 import { getPlaylist } from "./playlist.js";
 import { parseMediaURL, isXVideoID, isInstagramVideoID, isFacebookVideoID, isProgressiveVideoID } from './media-source.js';
@@ -35,7 +36,7 @@ const ffmpeg = (args, executable = "ffmpeg", signal) => new Promise((resolve, re
   });
 });
 
-const downloadAttempt = async ({ item, playlistTitle: listTitle, quality, selectedFormat, info: suppliedInfo, audio: audioOnly = false, folder: destination, ffmpegPath, onEvent: emit, signal }, getVideoData) => {
+const downloadAttempt = async ({ item, playlistTitle: listTitle, quality, selectedFormat, info: suppliedInfo, audio: audioOnly = false, folder: destination, ffmpegPath, onEvent: emit, signal, connectionWait }, getVideoData) => {
   checkAbort(signal);
   const info = suppliedInfo || await getVideoData(item.id);
   const format = selectedFormat || (audioOnly ? selectAudioFormat(info) : selectFormat(info, quality));
@@ -49,7 +50,7 @@ const downloadAttempt = async ({ item, playlistTitle: listTitle, quality, select
     if (audioOnly || !format.has_audio) await ffmpeg(["-version"], ffmpegPath, signal);
     emit({ type: "start", title, folder, format: audioOnly ? "mp3" : "mp4", quality: format.quality_label });
     const transfer = async (stage, media, filename) => {
-      const stream = await downloadFormat(info, media, signal);
+      const stream = await downloadFormat(info, media, signal, connectionWait);
       emit({ type: "stage", stage, total: Number(media.content_length) || undefined });
       await saveStream(stream, filename, (loaded) => emit({ type: "progress", stage, loaded, total: Number(media.content_length) || undefined }), signal);
     };
@@ -83,10 +84,18 @@ const downloadAttempt = async ({ item, playlistTitle: listTitle, quality, select
   }
 };
 
-export function createDownloadEngine({ client, xClient = createXClient(), instagramClient = createInstagramClient(), facebookClient = createFacebookClient(), ffmpegPath = "ffmpeg" }) {
+export function createDownloadEngine({ client, xClient = createXClient(), instagramClient = createInstagramClient(), facebookClient = createFacebookClient(), ffmpegPath = "ffmpeg", connectionWait = CONNECTION_WAIT }) {
   const getVideoData = (id, name = "IOS", { signal } = {}) => isXVideoID(id)
     ? xClient.getInfo(id, { signal })
     : isInstagramVideoID(id) ? instagramClient.getInfo(id, { signal }) : isFacebookVideoID(id) ? facebookClient.getInfo(id, { signal }) : client.getInfo(id, { client: name });
+  // Links are requested again after a drop, so an outage before the transfer is survivable too.
+  const freshInfo = async (id, name, signal) => {
+    const reconnect = connectionRetry({ signal, window: connectionWait });
+    for (;;) {
+      try { return await withAbort(getVideoData(id, name, { signal }), signal); }
+      catch (error) { checkAbort(signal); if (!await reconnect(error)) throw error; }
+    }
+  };
   return {
     getVideoData,
     getPlaylist: (id) => getPlaylist(client, id),
@@ -133,21 +142,26 @@ export function createDownloadEngine({ client, xClient = createXClient(), instag
       if (!options.folder || !path.isAbsolute(options.folder)) throw new Error("An absolute download folder is required.");
       checkAbort(options.signal);
       const emit = options.onEvent || (() => {});
-      const clients = isProgressiveVideoID(options.item.id) ? ['WEB', 'WEB'] : options.audio ? ["IOS", "IOS", "ANDROID"] : ["IOS", "VISIONOS", "ANDROID_VR", "ANDROID"];
+      const clients = isProgressiveVideoID(options.item.id) ? ['WEB', 'WEB'] : options.audio ? ["IOS", "IOS", "ANDROID"] : ["IOS", "VISIONOS", "ANDROID_VR", "ANDROID", "IOS", "IOS"];
       let lastError;
       let transferError;
+      let refused = false;
       const sources = [];
       for (const [attempt, name] of clients.entries()) {
+        // YouTube sometimes refuses one set of links; the last entries ask for new ones.
+        if (attempt >= 4 && !refused) break;
+        if (attempt >= 4) await delay(1000 * (attempt - 3), undefined, { signal: options.signal });
         try {
-          const info = attempt === 0 && options.info && !isProgressiveVideoID(options.item.id) ? options.info : await withAbort(getVideoData(options.item.id, name, { signal: options.signal }), options.signal);
+          const info = attempt === 0 && options.info && !isProgressiveVideoID(options.item.id) ? options.info : await freshInfo(options.item.id, name, options.signal);
           sources.push(info);
           const formats = options.audio ? [selectAudioFormat(info)] : matchingVideoFormats(info, options.quality);
           for (const selectedFormat of formats) {
             try {
-              return await downloadAttempt({ ...options, info, selectedFormat, ffmpegPath, onEvent: emit }, getVideoData);
+              return await downloadAttempt({ ...options, info, selectedFormat, ffmpegPath, onEvent: emit, connectionWait }, getVideoData);
             } catch (error) {
               checkAbort(options.signal);
               if (!retryableStreamError(error)) throw error;
+              if ([403, 410].includes(streamStatus(error))) refused = true;
               lastError = transferError = error;
               emit({ type: 'retry', message: 'Trying another stream at the requested quality.' });
             }
@@ -155,6 +169,8 @@ export function createDownloadEngine({ client, xClient = createXClient(), instag
         } catch (error) {
           checkAbort(options.signal);
           if (!retryableStreamError(error) && !['QUALITY_UNAVAILABLE', 'FORMATS_UNAVAILABLE'].includes(error.code)) throw error;
+          // An empty answer is often a passing refusal, so it also earns new requests.
+          if (error.code === 'FORMATS_UNAVAILABLE') refused = true;
           lastError = error;
         }
       }
@@ -166,7 +182,7 @@ export function createDownloadEngine({ client, xClient = createXClient(), instag
         for (const { info, selectedFormat } of alternatives) {
           checkAbort(options.signal);
           try {
-            return await downloadAttempt({ ...options, info, selectedFormat, ffmpegPath, onEvent: emit }, getVideoData);
+            return await downloadAttempt({ ...options, info, selectedFormat, ffmpegPath, onEvent: emit, connectionWait }, getVideoData);
           } catch (error) {
             checkAbort(options.signal);
             if (!retryableStreamError(error)) throw error;

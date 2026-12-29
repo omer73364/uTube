@@ -2,7 +2,7 @@
 // development-server request when a foreground/headless download starts.
 import { Platform as NativePlatform } from "react-native";
 import { Innertube, Platform, Player } from "youtubei.js/react-native";
-import { nativeFetch, bounded } from "./requests";
+import { nativeFetch, bounded, type ConnectionLog } from "./requests";
 import { playbackFetch } from "./playback";
 import { inspectVideo, resolveVideo } from "./inspect";
 import { downloads } from "./native";
@@ -12,12 +12,14 @@ import type { MediaMode, Preview, PlaylistPreview } from "./domain";
 
 export function createYouTubeService(
   evaluate: (script: string) => Promise<Record<string, string>>,
+  log?: ConnectionLog,
 ) {
   let player: Player | undefined;
   const transport = playbackFetch(
     nativeFetch(
       (...args) => downloads.http(...args),
       (id) => downloads.cancelHttp(id),
+      log,
     ),
   );
   async function client(signal?: AbortSignal) {

@@ -127,7 +127,8 @@ class MetadataHttp {
         }
         check(completed) { "Too many metadata redirects." }
       } catch (e: Exception) {
-        promise.reject("METADATA_REQUEST", e.message, e)
+        // JavaScript waits and retries only when the connection itself failed.
+        promise.reject(if (e is java.io.IOException) "METADATA_CONNECTION" else "METADATA_REQUEST", e.message, e)
       } finally {
         tokens.remove(id)
       }

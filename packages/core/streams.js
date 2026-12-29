@@ -22,13 +22,47 @@ export const saveStream = async (stream, filename, onProgress = () => {}, signal
 
 export const streamStatus = (error) => error?.info?.response?.status;
 export const retryableStreamError = (error) => {
+  // The waiting already happened, and other formats would only repeat it.
+  if (error?.code === "CONNECTION_LOST") return false;
   const status = streamStatus(error);
-  return [403, 408, 410, 429].includes(status) || status >= 500 ||
-    ["ECONNRESET", "ETIMEDOUT", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT"].includes(error?.cause?.code || error?.code) ||
-    error?.message === "terminated";
+  return [403, 408, 410, 429].includes(status) || status >= 500 || droppedConnection(error) || offline(error);
 };
 
-export const downloadFormat = async (info, format, signal) => {
+const errorCode = (error) => error?.cause?.code || error?.code;
+// The request reached the network and then broke.
+const droppedConnection = (error) =>
+  ["ECONNRESET", "EPIPE", "ETIMEDOUT", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"].includes(errorCode(error)) ||
+  error?.message === "terminated";
+// There is no usable connection at all: every other format would fail the same way.
+const offline = (error) =>
+  ["ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ENETDOWN", "EHOSTUNREACH", "ECONNREFUSED"].includes(errorCode(error));
+
+export const CONNECTION_WAIT = 120000;
+/** Raised once the connection stayed down for the whole waiting time. */
+export const connectionLost = (cause) => {
+  const error = new Error("The internet connection was lost and did not return in time. Check it, then try again.", { cause });
+  error.code = "CONNECTION_LOST";
+  return error;
+};
+/** Creates a waiter that pauses before another try, or returns false when the error should be reported. */
+export const connectionRetry = ({ signal, window = CONNECTION_WAIT } = {}) => {
+  const started = Date.now();
+  let drops = 0, waits = 0;
+  return async (error) => {
+    if (error?.code === "CONNECTION_LOST") return false;
+    const down = offline(error);
+    if (!down && (!droppedConnection(error) || ++drops > 5)) return false;
+    const wait = Math.min(5000, 500 * 2 ** waits++);
+    if (Date.now() - started + wait > window) {
+      if (down) throw connectionLost(error);
+      return false;
+    }
+    await delay(wait, undefined, { signal });
+    return true;
+  };
+};
+
+export const downloadFormat = async (info, format, signal, connectionWait) => {
   checkAbort(signal);
   const type = format.has_video ? (format.has_audio ? "video+audio" : "video") : "audio";
   const total = Number(format.content_length);
@@ -40,6 +74,7 @@ export const downloadFormat = async (info, format, signal) => {
     for (let start = 0; start < total; start += chunkSize) {
       checkAbort(signal);
       let end = Math.min(start + chunkSize, total) - 1;
+      const reconnect = connectionRetry({ signal, window: connectionWait });
       for (let attempt = 0; ; attempt++) {
         try {
           const stream = await withAbort(info.download({ itag: format.itag, type, range: { start, end } }), signal);
@@ -72,6 +107,7 @@ export const downloadFormat = async (info, format, signal) => {
             attempt = -1;
             continue;
           }
+          if (await reconnect(error)) continue;
           if (attempt >= 1 || !retryableStreamError(error)) throw error;
           await delay(500, undefined, { signal });
         }

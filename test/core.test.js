@@ -57,7 +57,7 @@ test('a rejected HD stream falls back only after exhausting clients at the reque
   } };
   const clients = [];
   const low = { ...info, download: async () => {
-    assert.deepEqual(clients, ['IOS', 'VISIONOS', 'ANDROID_VR', 'ANDROID']);
+    assert.deepEqual(clients, ['IOS', 'VISIONOS', 'ANDROID_VR', 'ANDROID', 'IOS', 'IOS']);
     downloads.push(18);
     return info.download();
   } };
@@ -68,7 +68,7 @@ test('a rejected HD stream falls back only after exhausting clients at the reque
   try {
     const result = await engine.download({ folder, item: { id: 'hd' }, quality: '1080p' });
     assert.equal(result.status, 'saved');
-    assert.deepEqual(downloads, [137, 18]);
+    assert.deepEqual(downloads, [137, 137, 137, 18]);
   } finally { await fs.rm(folder, { recursive: true, force: true }); }
 });
 

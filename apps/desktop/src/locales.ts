@@ -195,6 +195,8 @@ export const en = {
   fileMissing: "This file was moved or deleted. Download it again.",
   validURL: "Enter a valid YouTube, X, Instagram, or Facebook URL.",
   timeout: "Loading details took too long. Please try again.",
+  connectionLost:
+    "The internet connection was lost and did not return in time. Check it, then try again.",
   rejected:
     "The service rejected this download (HTTP {status}). Please try again later.",
   fallback:
@@ -388,6 +390,7 @@ const ar: Record<keyof typeof en, string> = {
   fileMissing: "نُقل الملف أو حُذف. نزّله مجددًا.",
   validURL: "أدخل رابط يوتيوب أو X أو إنستغرام أو فيسبوك صالحًا.",
   timeout: "استغرق تحميل التفاصيل وقتًا طويلًا. حاول مجددًا.",
+  connectionLost: "انقطع الاتصال بالإنترنت ولم يعد في الوقت المناسب. تحقّق منه ثم حاول مجددًا.",
   rejected: "رفضت الخدمة هذا التنزيل (HTTP {status}). حاول لاحقًا.",
   fallback: "تعذّر تنزيل {requested}؛ حُفظت أفضل جودة بديلة متاحة: {actual}.",
   quitTitle: "لا تزال هناك تنزيلات جارية",
@@ -429,6 +432,7 @@ export function localizeError(value: unknown, language: Language) {
     )
   )
     return t("validURL");
+  if (/connection was lost/.test(text)) return t("connectionLost");
   if (/Loading details took too long|timed out|timeout/i.test(text))
     return t("timeout");
   if (/requires FFmpeg|Install ffmpeg/.test(text)) return t("encoderNeeded");

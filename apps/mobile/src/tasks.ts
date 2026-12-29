@@ -7,12 +7,13 @@ import { createInstagramService } from './instagram';
 import { createXService } from './x';
 import { xLookupHeaders } from '../../../packages/core/x-metadata.js';
 import { createMediaService } from './media';
-import { nativeFetch } from './requests';
+import { nativeFetch, recovering } from './requests';
 import type { DownloadRequest } from "./native";
 
-const transport = nativeFetch((...args) => downloads.http(...args), id => downloads.cancelHttp(id));
+const connection = { failed: false };
+const transport = nativeFetch((...args) => downloads.http(...args), id => downloads.cancelHttp(id), connection);
 const services = createMediaService(
-  createYouTubeService(script => downloads.evaluate(script)),
+  createYouTubeService(script => downloads.evaluate(script), connection),
   createXService((url, signal) => transport(url, { signal, headers: xLookupHeaders(url) })),
   createInstagramService((url, options) => transport(url, options)),
   createFacebookService((url, options) => transport(url, options)),
@@ -38,10 +39,14 @@ const resolveRequest = async ({ request }: { request: string }) => {
   const controller = new AbortController();
   preparing.set(job.id, controller);
   try {
-    const plan = await media.resolve(
-      job.videoId,
-      job.requestedQuality,
-      job.mode,
+    const plan = await recovering(
+      () => media.resolve(
+        job.videoId,
+        job.requestedQuality,
+        job.mode,
+        controller.signal,
+      ),
+      connection,
       controller.signal,
     );
     await downloads.prepared(job.id, plan, null);
