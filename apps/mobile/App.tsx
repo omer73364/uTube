@@ -184,6 +184,7 @@ function Screen() {
     const detail = value instanceof Error ? value.message : String(value);
     if (detail.includes('SERVICE_UNAVAILABLE')) return updateCopy[language].serviceBlocked;
     if (detail.includes('UPDATE_INSTALLING')) return updateCopy[language].updateBusy;
+    if (detail.includes("CONNECTION_LOST")) return t.connectionLost;
     if (/REQUEST_TIMEOUT|timed out|timeout/i.test(detail)) return t.timeout;
     if (detail.includes("DOWNLOAD_BUSY")) return t.downloadBusy;
     if (detail.includes("QUEUE_FULL")) return t.queueFull;
@@ -1614,6 +1615,8 @@ function Screen() {
                   ? t.missingHelp
                   : selectedJob.error?.startsWith("HTTP_")
                     ? t.denied
+                    : selectedJob.error === "CONNECTION_LOST"
+                      ? t.connectionLost
                     : selectedJob.error === "REQUEST_TIMEOUT"
                       ? t.timeout
                       : t.failureHelp}

@@ -105,6 +105,8 @@ export const en = {
   queuedNote:
     "Added to Downloads. Downloads can continue while you use another app.",
   fallback: "Saved at {actual}; {requested} could not be downloaded.",
+  connectionLost:
+    "The internet connection was lost and did not return in time. Check it, then try again.",
   failureHelp: "Try this download again. Your other downloads can continue.",
   historyError: "Could not read saved downloads.",
   settingsError: "Could not save your settings. Please try again.",
@@ -247,6 +249,8 @@ export const ar: Record<keyof typeof en, string> = {
   queuedNote:
     "أُضيفت إلى التنزيلات. يمكن أن يستمر التنزيل أثناء استخدام تطبيق آخر.",
   fallback: "تم الحفظ بدقة {actual} بعد تعذّر تنزيل {requested}.",
+  connectionLost:
+    "انقطع الاتصال بالإنترنت ولم يعد في الوقت المناسب. تحقّق منه ثم حاول مجددًا.",
   failureHelp: "حاول تنزيل هذا الملف مجددًا. يمكن لبقية التنزيلات الاستمرار.",
   historyError: "تعذّرت قراءة سجل التنزيلات.",
   settingsError: "تعذّر حفظ الإعدادات. حاول مجددًا.",
