@@ -31,13 +31,18 @@ object TransferPolicy {
   fun sizeProbeUrl(uri: URI): Boolean = uri.scheme == "https" && uri.userInfo == null &&
     uri.port == -1 && instagramHost(uri.host) && uri.path.endsWith(".mp4")
 
+  /** The two public X post lookups. Both are GET-only, size-limited and never redirected. */
+  fun xLookup(uri: URI): Boolean =
+    (uri.host == "cdn.syndication.twimg.com" && uri.path == "/tweet-result") ||
+      (uri.host == "api.fxtwitter.com" && Regex("^/status/[1-9][0-9]{14,19}$").matches(uri.path))
+
   fun metadataUrl(value: String): URI {
     val uri = URI(value)
     require(
       uri.scheme == "https" && uri.userInfo == null && uri.port in listOf(-1, 443) &&
         (uri.host in listOf("www.youtube.com", "youtube.com", "music.youtube.com",
           "www.youtube-nocookie.com", "youtubei.googleapis.com") ||
-          (uri.host == "cdn.syndication.twimg.com" && uri.path == "/tweet-result") ||
+          xLookup(uri) ||
           (uri.host == "www.instagram.com" && (Regex("^/p/[A-Za-z0-9_-]{5,32}/$").matches(uri.path) || uri.path == "/api/graphql")) || facebookPage(uri) || sizeProbeUrl(uri))
     ) { "Invalid metadata URL." }
     return uri

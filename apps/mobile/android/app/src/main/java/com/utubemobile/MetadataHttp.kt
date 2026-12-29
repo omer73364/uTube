@@ -36,7 +36,7 @@ class MetadataHttp {
   ) {
     try {
       val target = allowed(url)
-      if (target.host == "cdn.syndication.twimg.com") require(method == "GET" && body == null) { "Invalid X metadata request." }
+      if (TransferPolicy.xLookup(target)) require(method == "GET" && body == null) { "Invalid X metadata request." }
       if (target.host == "www.instagram.com") require(
         if (target.path == "/api/graphql") method == "POST" && body != null else method == "GET" && body == null
       ) { "Invalid Instagram metadata request." }
@@ -83,7 +83,7 @@ class MetadataHttp {
             val status = connection.responseCode
             if (status in listOf(301, 302, 303, 307, 308) && !TransferPolicy.facebookPage(allowed(target))) {
               require(!TransferPolicy.sizeProbeUrl(allowed(target))) { "Unexpected media size redirect." }
-              require(allowed(target).host !in listOf("cdn.syndication.twimg.com", "www.instagram.com")) { "Unexpected metadata redirect." }
+              require(!TransferPolicy.xLookup(allowed(target)) && allowed(target).host != "www.instagram.com") { "Unexpected metadata redirect." }
               require(method != "POST") { "Unexpected metadata redirect." }
               target =
                 allowed(target)
@@ -99,7 +99,7 @@ class MetadataHttp {
                 while (true) {
                   val count = input.read(buffer)
                   if (count < 0) break
-                  require(out.size() + count <= (if (allowed(target).host == "cdn.syndication.twimg.com") 2 else 8) * 1024 * 1024) {
+                  require(out.size() + count <= (if (TransferPolicy.xLookup(allowed(target))) 2 else 8) * 1024 * 1024) {
                     "Metadata response is too large."
                   }
                   out.write(buffer, 0, count)
