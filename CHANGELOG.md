@@ -4,6 +4,9 @@
 
 - Restore public X/Twitter downloads in every app. When X refuses the post lookup, uTube now asks FxTwitter (`api.fxtwitter.com`) for the video links; the media still comes from X.
 - Say when the X lookup itself is unavailable instead of reporting that the post requires sign-in.
+- Survive short connection drops in every app: wait up to two minutes for the connection, then continue instead of failing. Android, desktop, and CLI continue YouTube downloads from the same point; iPhone restarts the current stream.
+- Ask YouTube, X, Instagram, or Facebook for new links when the current ones are refused, before settling for a lower quality.
+- Say on Android that a single file could not be downloaded, and why, instead of implying that part of it was saved.
 
 ## 2.6.0 — 2026-10-29
 
