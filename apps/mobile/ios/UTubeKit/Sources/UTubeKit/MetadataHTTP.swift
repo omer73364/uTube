@@ -60,7 +60,7 @@ public final class MetadataHTTP: NSObject, URLSessionDataDelegate, @unchecked Se
     lock.lock(); defer { lock.unlock() }
     let original = task.originalRequest!, url = original.url!
     guard !Policy.facebookPage(url), !Policy.sizeProbe(url),
-          !["cdn.syndication.twimg.com", "www.instagram.com"].contains(url.host ?? ""),
+          !Policy.xLookup(url), url.host != "www.instagram.com",
           original.httpMethod == "GET", (pending[task.taskIdentifier]?.redirects ?? 4) < 4,
           let next = request.url, (try? Policy.metadata(next.absoluteString, method: "GET", body: nil)) != nil else {
       completionHandler(nil); return
