@@ -1,4 +1,4 @@
-const desktopVersions = { linux: "2.6.0", windows: "2.6.0", macos: "2.6.0" };
+const desktopVersions = { linux: "2.6.1", windows: "2.6.1", macos: "2.6.1" };
 const arabic = {
   skip: "انتقل إلى المحتوى",
   home: "uTube — الصفحة الرئيسية",
@@ -11,7 +11,7 @@ const arabic = {
   screenshotDialog: "صورة التطبيق",
   closeScreenshot: "إغلاق الصورة",
   navCli: "سطر الأوامر",
-  release: "متاح الآن لأندرويد · 2.6.0",
+  release: "متاح الآن لأندرويد · 2.6.1",
   heroFirst: "uTube",
   heroSecond: "لتنزيل الفيديو والصوت",
   heroDescription:
@@ -33,7 +33,7 @@ const arabic = {
     "ابحث في تنزيلاتك السابقة، وافتح الملفات المحفوظة، وأعد محاولة التنزيلات المتوقفة. يبقى السجل محفوظًا على جهازك.",
   downloadTitle: "تنزيل uTube لسطح المكتب",
   downloadIntro: "اختر نظام جهازك، ثم نزّل ملف التثبيت المناسب.",
-  versionLine: "الإصدار 2.6.0 · سطح المكتب",
+  versionLine: "الإصدار 2.6.1 · سطح المكتب",
   releaseNotes: "ملاحظات الإصدار",
   osLabel: "نظام التشغيل",
   unsigned:
@@ -58,10 +58,10 @@ const arabic = {
     "يعمل تطبيق أندرويد دون برامج إضافية. على سطح المكتب، نزّل FFmpeg من الإعدادات لحفظ MP3 والفيديوهات التي تحتاج إلى دمج الصوت. يثبّته ملف Debian تلقائيًا.",
   faqThreeTitle: "هل تبقى الملفات والسجل بعد إغلاق التطبيق؟",
   faqThreeText:
-    "تبقى الملفات في المجلد الذي اخترته، ويحتفظ تطبيقا سطح المكتب وأندرويد بسجل التنزيلات على جهازك. يمكنك إعادة محاولة التنزيلات المتوقفة يدويًا؛ وتبدأ كل محاولة من البداية.",
+    "تبقى الملفات في المجلد الذي اخترته، ويحتفظ تطبيقا سطح المكتب وأندرويد بسجل التنزيلات على جهازك. إذا انقطع الاتصال لفترة قصيرة، ينتظر uTube ثم يكمل التنزيل تلقائيًا. يمكنك إعادة محاولة التنزيلات المتوقفة يدويًا؛ وتبدأ كل محاولة من البداية.",
   faqFourTitle: "كيف أحدّث التطبيق؟",
   faqFourText:
-    "للتحديث، نزّل الإصدار الأحدث لجهازك أو هاتف أندرويد من صفحة إصدارات المشروع على GitHub وثبّته. لتحديث نسخة سطر الأوامر، نفّذ أمر التثبيت مجددًا. لا يدعم تطبيق سطح المكتب التحديث التلقائي حاليًا.",
+    "على سطح المكتب وأندرويد، افتح الإعدادات واختر «التحقّق من التحديثات». ينزّل uTube الإصدار الجديد، ثم يطلب منك النظام تأكيد التثبيت. تُستبدل نسخ AppImage وZIP يدويًا. لتحديث نسخة سطر الأوامر، نفّذ أمر التثبيت مجددًا.",
   footerText: "مجاني ومفتوح المصدر · بترخيص MIT",
   reportIssue: "الإبلاغ عن مشكلة",
   windowsDescription: "Windows · معالجات x64",
@@ -101,7 +101,7 @@ const arabic = {
   androidDownload: "تنزيل لأندرويد",
   androidUniversal: "نسخة لجميع الأجهزة المدعومة. تريد ملفًا أصغر؟",
   androidOtherVersions: "عرض النسخ الأخرى ←",
-  androidRequirements: "الإصدار 2.6.0 · أندرويد 10 أو أحدث · ARM64 وx86-64",
+  androidRequirements: "الإصدار 2.6.1 · أندرويد 10 أو أحدث · ARM64 وx86-64",
   androidNotes: "التثبيت والتحقق من الملفات وملاحظات الإصدار ↗",
   mobileCaption: "لقطة من هاتف أندرويد",
   mobileScreenshot:
@@ -195,7 +195,7 @@ const formats = {
 function renderDownloads() {
   document.querySelector('[data-i18n="versionLine"]').textContent = t(
     "versionLine",
-  ).replace("2.6.0", desktopVersions[platform]);
+  ).replace("2.6.1", desktopVersions[platform]);
   document.querySelector("#desktop-release-notes").href =
     `https://github.com/omer73364/uTube/releases/tag/v${desktopVersions[platform]}`;
   const links = document.querySelector("#download-links");

@@ -73,21 +73,21 @@ const os = require("node:os");
     assert.equal(await page.locator("#download-links a").count(), 3);
     assert.match(
       await page.locator("#download-links a").first().getAttribute("href"),
-      /v2\.6\.0\/uTube-Desktop-2\.6\.0-linux/,
+      /v2\.6\.1\/uTube-Desktop-2\.6\.1-linux/,
     );
     assert.match(
       await page.locator("#desktop-release-notes").getAttribute("href"),
-      /v2\.6\.0$/,
+      /v2\.6\.1$/,
     );
     await page.getByRole("tab", { name: "Windows", exact: true }).click();
     assert.equal(await page.locator("#download-links a").count(), 2);
     assert.match(
       await page.locator("#download-links a").first().getAttribute("href"),
-      /v2\.6\.0\/uTube-Desktop-2\.6\.0-windows/,
+      /v2\.6\.1\/uTube-Desktop-2\.6\.1-windows/,
     );
     assert.match(
       await page.locator('[data-i18n="versionLine"]').innerText(),
-      /2\.6\.0/,
+      /2\.6\.1/,
     );
     assert.match(
       await page.locator("#download-links a").first().getAttribute("href"),
@@ -161,7 +161,7 @@ const os = require("node:os");
     }
     assert.match(
       await page.locator("#android-download").getAttribute("href"),
-      /v2\.6\.0\/uTube-android-2\.6\.0\.apk$/,
+      /v2\.6\.1\/uTube-android-2\.6\.1\.apk$/,
     );
     for (const id of ["desktop-image", "mobile-image", "cli-image"]) {
       await page.locator(`[data-image="${id}"]`).click();
