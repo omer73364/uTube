@@ -25,7 +25,7 @@ import UTubeKit
   }
   @objc func http(_ id: String, url: String, method: String, headers: [String: String], body: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     metadata.request(id: id, url: url, method: method, headers: headers, body: body) { result in
-      switch result { case .success(let value): resolve(value); case .failure(let error): reject("METADATA_REQUEST", error.localizedDescription, error) }
+      switch result { case .success(let value): resolve(value); case .failure(let error): reject(Recovery.isDropped(error) ? "METADATA_CONNECTION" : "METADATA_REQUEST", error.localizedDescription, error) }
     }
   }
   @objc func cancelHttp(_ id: String) { metadata.cancel(id) }

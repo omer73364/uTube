@@ -104,6 +104,22 @@ import UTubeKit
   private func phase(_ id: String, _ status: String, error: String? = nil) throws {
     var job = try store.get(id); job.status = status; job.error = error; try store.put(job)
   }
+  private func prepare(_ original: Job, _ cancellation: Cancellation) async throws -> DownloadPlan {
+    let plan: DownloadPlan = try await withCheckedThrowingContinuation { continuation in
+      waiter = continuation
+      let attempt = UUID().uuidString; preparationId = attempt
+      preparationTimer = Task { [weak self] in
+        try? await Task.sleep(nanoseconds: 120_000_000_000)
+        guard !Task.isCancelled else { return }
+        self?.finishPreparation(attempt, plan: nil, error: "PREPARATION_TIMEOUT")
+      }
+      // Never persist expiring signed stream URLs. Resolve just before transfer.
+      var payload = original; payload.id = attempt
+      emit?("utubePrepare", ["request": (try? json(payload)) ?? "{}"])
+    }
+    try cancellation.check(); try Policy.validate(plan, job: original)
+    return plan
+  }
   private func run(_ original: Job) async {
     let id = original.id, cancellation = Cancellation()
     current = id; token = cancellation; progress = (id, 0, 0, 0)
@@ -123,22 +139,28 @@ import UTubeKit
     }
     do {
       try phase(id, "preparing")
-      let plan: DownloadPlan = try await withCheckedThrowingContinuation { continuation in
-        waiter = continuation
-        let attempt = UUID().uuidString; preparationId = attempt
-        preparationTimer = Task { [weak self] in
-          try? await Task.sleep(nanoseconds: 90_000_000_000)
-          guard !Task.isCancelled else { return }
-          self?.finishPreparation(attempt, plan: nil, error: "PREPARATION_TIMEOUT")
-        }
-        // Never persist expiring signed stream URLs. Resolve just before transfer.
-        var payload = original; payload.id = attempt
-        emit?("utubePrepare", ["request": (try? json(payload)) ?? "{}"])
-      }
-      try cancellation.check(); try Policy.validate(plan, job: original)
+      var pending: [Candidate] = []
       var last: Error = Failure("NO_FORMATS")
-      for candidate in plan.candidates {
+      var attempts = 0
+      var refusedQuality: String?
+      while true {
         try cancellation.check()
+        // A refusal usually concerns one set of links, not the video. Ask for new links
+        // before settling for a lower quality.
+        let refused = refusedQuality != nil && pending.first?.quality != refusedQuality
+        if attempts < Recovery.attempts, refused || (pending.isEmpty && Recovery.isRestartable(last)) {
+          attempts += 1
+          if attempts > 1 { try await Task.sleep(nanoseconds: UInt64(Recovery.restartDelay(attempts) * 1_000_000_000)); try cancellation.check() }
+          do { pending = try await prepare(original, cancellation).candidates; refusedQuality = nil }
+          catch {
+            try cancellation.check(); last = error
+            // Links that were not tried yet are kept if no new ones can be found.
+            if !Recovery.isRestartable(error) { if pending.isEmpty { throw error }; attempts = Recovery.attempts }
+          }
+          continue
+        }
+        guard !pending.isEmpty else { break }
+        let candidate = pending.removeFirst()
         try? FileManager.default.removeItem(at: directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
@@ -147,7 +169,9 @@ import UTubeKit
           var video: URL?, audio: URL?
           for (index, stream) in streams.enumerated() {
             let path = Transfer.stagingFile(in: directory, index: index)
-            let transfer = Transfer(videoId: original.videoId, destination: path, token: cancellation) { [weak self] loaded, total in
+            let clock = ProgressClock()
+            let report: @Sendable (Int64, Int64) -> Void = { [weak self] loaded, total in
+              clock.touch()
               Task { @MainActor in
                 guard let self, self.current == id else { return }
                 let part = total > 0 ? min(1, Double(loaded) / Double(total)) : 0
@@ -156,7 +180,11 @@ import UTubeKit
                 self.continued.update((Double(self.batchCompleted) + (self.progress?.fraction ?? 0)) / Double(self.batchTotal))
               }
             }
-            let result = try await transfer.run(stream)
+            // Each try needs its own Transfer: a finished one cannot be started again.
+            let result = try await Recovery.retrying(token: cancellation, lastProgress: { clock.date }) {
+              try? FileManager.default.removeItem(at: path)
+              return try await Transfer(videoId: original.videoId, destination: path, token: cancellation, progress: report).run(stream)
+            }
             if index == 0 && candidate.video != nil { video = result } else { audio = result }
           }
           try cancellation.check()
@@ -178,7 +206,12 @@ import UTubeKit
             try store.put(job)
           } catch { try? FileManager.default.removeItem(at: destination); throw error }
           return
-        } catch { try cancellation.check(); last = error }
+        } catch {
+          try cancellation.check(); last = error
+          // Every format uses the same connection, so trying the rest cannot help.
+          if Recovery.isLost(error) { throw error }
+          if Recovery.isRefused(error) { refusedQuality = candidate.quality }
+        }
       }
       throw last
     } catch {
