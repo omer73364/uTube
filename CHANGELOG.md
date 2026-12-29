@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.1 — 2026-12-29
 
 - Restore public X/Twitter downloads in every app. When X refuses the post lookup, uTube now asks FxTwitter (`api.fxtwitter.com`) for the video links; the media still comes from X.
 - Say when the X lookup itself is unavailable instead of reporting that the post requires sign-in.

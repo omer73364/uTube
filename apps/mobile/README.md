@@ -7,7 +7,7 @@ This app is developed alongside uTube's CLI and desktop app.
 
 ## Install Android
 
-Download the signed **uTube 2.5.0 APK** from [GitHub Releases](https://github.com/omer73364/uTube/releases/tag/v2.5.0). It supports Android 10+ on ARM64 phones and x86-64 devices. The app bundles its JavaScript and media tools; Metro and a computer are only needed for development.
+Download the signed **uTube 2.6.1 APK** from [GitHub Releases](https://github.com/omer73364/uTube/releases/tag/v2.6.1). It supports Android 10+ on ARM64 phones and x86-64 devices. The app bundles its JavaScript and media tools; Metro and a computer are only needed for development.
 
 Android may ask you to allow installation from your browser or file manager. If replacing a development/prototype build, uninstall that build first because it uses a different signing key. Save any history you need before uninstalling; downloaded media stays in Downloads / uTube. Updates from the same production signing identity can be installed over this release.
 
@@ -202,7 +202,7 @@ guide](ios/README.md) for simulator commands, background behavior, platform
 differences, and device signing. Physical-device and distribution validation are
 separate from simulator checks.
 
-The release builds `uTube-android-2.5.0.apk`, `uTube-android-2.5.0-arm64-v8a.apk`, and `uTube-android-2.5.0-x86_64.apk`
+The release builds `uTube-android-2.6.1.apk`, `uTube-android-2.6.1-arm64-v8a.apk`, and `uTube-android-2.6.1-x86_64.apk`
 for smaller downloads. The universal APK remains the website's main download.
 Android, CLI, and desktop now share the same version and GitHub release tag.
 Verify split APKs with `node scripts/verify-release.cjs APK_PATH ABI`.

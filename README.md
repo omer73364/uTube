@@ -13,7 +13,7 @@ Use the desktop app, the Android app, or a friendly terminal.
 
 [![npm](https://img.shields.io/npm/v/utube-cli?style=for-the-badge&logo=npm&color=dd3b20&labelColor=292225)](https://www.npmjs.com/package/utube-cli)
 [![Desktop](https://img.shields.io/badge/desktop-preview-dd3b20?style=for-the-badge&logo=electron&logoColor=white&labelColor=292225)](#-desktop-app)
-[![Android](https://img.shields.io/badge/Android-2.6.0-dd3b20?style=for-the-badge&logo=android&logoColor=white&labelColor=292225)](#-android-app)
+[![Android](https://img.shields.io/badge/Android-2.6.1-dd3b20?style=for-the-badge&logo=android&logoColor=white&labelColor=292225)](#-android-app)
 [![License](https://img.shields.io/badge/license-MIT-dd3b20?style=for-the-badge&labelColor=292225)](LICENSE)
 
 [🌐 Website](https://omer73364.github.io/uTube/) · [⚡ Quick start](#-quick-start) · [🌍 Supported sites](#-supported-sites) · [🖥️ Desktop](#-desktop-app) · [📱 Android](#-android-app) · [🍎 iOS](#-ios-app) · [💻 CLI](#-cli) · [🛟 Help](#-troubleshooting)
@@ -36,7 +36,7 @@ Use the desktop app, the Android app, or a friendly terminal.
 | [Get the installer →](#-desktop-app)                                                     | [Get the APK →](#-android-app)                                                   | [Install with npm →](#-cli)                                              |
 
 > [!NOTE]
-> The CLI, desktop, and signed Android downloads are all at **2.6.0** under one release tag.
+> The CLI, desktop, and signed Android downloads are all at **2.6.1** under one release tag.
 > Windows and macOS builds are unsigned previews and may show security warnings; macOS builds are not notarized.
 
 <br>
@@ -47,7 +47,7 @@ Use the desktop app, the Android app, or a friendly terminal.
 - 📏 **Compare sizes first.** Every quality option shows its estimated file size (or says it's unknown).
 - 🎯 **Quality first.** Your resolution is tried across all available streams, then the best working lower one.
 - 📚 **Whole playlists.** Select everything or just what you want, each saved in its own folder.
-- 🔄 **Quiet recovery.** Retries stay out of the way, and progress never jumps backwards.
+- 🔄 **Quiet recovery.** Downloads wait out short connection drops, and refused links are replaced with new ones automatically.
 - 🧳 **History that sticks.** Desktop and Android keep history and preferences, with search, retry, and open-file actions.
 - 🌍 **English & العربية.** Right-to-left layouts, plus light, dark, or system appearance on desktop and Android.
 
@@ -71,7 +71,7 @@ Paste a link in the desktop app, the Android app, or the CLI. Only **public** co
 
 - **Multi-video posts** open the usual video selection screen.
 - **Android** also accepts links shared from YouTube, X, Instagram, and Facebook, and from browser intents.
-- **X** MP4s keep the original video and audio with no re-encoding.
+- **X** MP4s keep the original video and audio with no re-encoding. When X refuses the post lookup, uTube asks FxTwitter (`api.fxtwitter.com`) for the video links; the media still comes from X.
 - **Instagram** may temporarily limit anonymous requests. If it asks you to sign in, try again later.
 - **Facebook** quality follows its metadata: **SD/HD**, or a resolution when provided. If HD fails, uTube can try SD.
 - **MP3 conversion** needs FFmpeg on desktop and CLI (see [FFmpeg](#-ffmpeg)). Android has its own built in.
@@ -160,7 +160,7 @@ See the [desktop guide](apps/desktop/README.md) for recovery behavior and develo
 
 ## 📱 Android app
 
-**Download, install, go.** Get the signed APK from **[GitHub Releases](https://github.com/omer73364/uTube/releases/tag/v2.6.0)**. It needs Android 10 or newer.
+**Download, install, go.** Get the signed APK from **[GitHub Releases](https://github.com/omer73364/uTube/releases/tag/v2.6.1)**. It needs Android 10 or newer.
 
 The main APK covers both ARM64 and x86-64; smaller CPU-specific APKs are on the same page. Allow your browser or file manager to install it when Android asks. For iPhone and iPad installation, see [iOS](#-ios-app).
 
@@ -177,7 +177,7 @@ The main APK covers both ARM64 and x86-64; smaller CPU-specific APKs are on the 
 - 🗑️ **Remove from list** for single entries or all finished history. Downloaded files stay on your device.
 - 🌍 **English and Arabic**, mirrored layouts, light/dark/system appearance, and a quick theme toggle.
 
-Files are saved in **Downloads / uTube** through Android's media storage. The queue allows up to 1,000 unfinished downloads, and a playlist batch up to 1,000 videos. Android may stop background work after a force-stop, restart, or system limit; interrupted downloads stay available to retry, but partial transfers don't resume.
+Files are saved in **Downloads / uTube** through Android's media storage. The queue allows up to 1,000 unfinished downloads, and a playlist batch up to 1,000 videos. Android may stop background work after a force-stop, restart, or system limit; interrupted downloads stay available to retry, but a retry starts from the beginning.
 
 Want to build or run it yourself? See [Development](#-development) and the [mobile guide](apps/mobile/README.md).
 
@@ -313,12 +313,13 @@ Downloads/
 | Shows **Interrupted**           | Choose **Retry**. It restarts from the beginning.                                                                                                                                         |
 | File won't open                 | Check that it still exists and a media player is installed.                                                                                                                               |
 | Android debug bundle won't load | Run `npm run mobile:start`, then `adb reverse tcp:8081 tcp:8081`, and reload. For stale code, use `npm run mobile:start -- --reset-cache` ([details](apps/mobile/README.md#run-locally)). |
+| Connection drops mid-download   | Leave it running. uTube waits up to two minutes for the connection, then continues by itself.                                                                                             |
 | Site rejects the download       | Retry later and check the video is public. Sites change, which can affect compatibility.                                                                                                  |
 
 🐛 **Found a bug?** [Open an issue](https://github.com/omer73364/uTube/issues) with your platform, uTube version, the exact error, and a public example URL. Add Node.js for CLI or development issues, and the Android version for mobile ones.
 
 > [!WARNING]
-> **Current limits:** no partial-download resume and no private or authenticated downloads. In-app updates use verified installers and need [configured delivery](docs/app-updates.md), with system confirmation still required. Linux is the best-tested desktop platform; Windows, macOS, and Android devices need broader testing.
+> **Current limits:** a manual retry starts the file over, and there are no private or authenticated downloads. In-app updates use verified installers and need [configured delivery](docs/app-updates.md), with system confirmation still required. Linux is the best-tested desktop platform; Windows, macOS, and Android devices need broader testing.
 
 <br>
 

@@ -1,6 +1,6 @@
 {
   "name": "@utube/mobile",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "private": true,
   "scripts": {
     "start": "react-native start",
@@ -44,5 +44,5 @@
   },
   "description": "Public videos and audio from YouTube, X, Instagram, and Facebook for Android and iOS",
   "license": "MIT",
-  "androidVersionCode": 6
+  "androidVersionCode": 7
 }
