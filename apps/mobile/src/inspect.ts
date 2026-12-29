@@ -149,7 +149,11 @@ export async function resolveVideo(
       /* A broken encoding must not hide another at the requested quality. */
     }
   }
-  if (!candidates.length) throw new Error("NO_FORMATS");
+  if (!candidates.length) {
+    const reasons = results.map((result, index) =>
+      `${clients[index]} ${result.status === "fulfilled" ? result.value.playability_status?.status || "OK" : "failed"}`);
+    throw new Error(`NO_FORMATS (${reasons.join(", ")})`);
+  }
   return {
     videoId: id,
     title: String(sources[0].basic_info.title || id).slice(0, 180),
